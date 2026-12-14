@@ -2,7 +2,6 @@ import { initializeApp } from 'https://gstatic.com';
 import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://gstatic.com';
 import { getAuth, signInAnonymously } from 'https://gstatic.com';
 
-// Firebase Console > Project settings > Your apps から設定を貼り付けてください。
 const firebaseConfig = {
   apiKey: 'AIzaSyC1nXx6Sm5rK96ajCsa8I-26vBpoGQCsbE',
   authDomain: 'https://firebaseapp.com',
@@ -14,7 +13,6 @@ const firebaseConfig = {
 };
 const COLORS=['#ef5964','#48a8f4','#f2c94c','#4bc58a'];
 const COLOR_NAMES=['赤','青','黄','緑'];
-// 21 standard Blokus pieces: 1 monomino, 1 domino, 2 triominoes, 5 tetrominoes, 12 pentominoes.
 const PIECES=[
  [[0,0]], [[0,0],[1,0]],
  [[0,0],[1,0],[2,0]], [[0,0],[1,0],[0,1]],
@@ -49,6 +47,4 @@ function currentShape(){return selected===null?[]:transform(PIECES[selected],ori
 function updatePreview(){document.querySelectorAll('.cell.preview,.cell.invalid').forEach(c=>c.classList.remove('preview','invalid'));previewCells=[];if(selected===null||me()<0)return;const cells=currentShape(),idx=me(),last=state.lastMove;if(!last||last.player!==idx)return;const anchor=last.anchor;for(const [dx,dy] of cells){const x=anchor[0]+dx,y=anchor[1]+dy;if(x>=0&&x<20&&y>=0&&y<20){const el=$('board').children[y*20+x];if(el){el.classList.add('preview');previewCells.push([x,y]);}}}}
 function legal(board,used,idx,pieceId,ax,ay){const cells=transform(PIECES[pieceId],orientation?.rot||0,orientation?.flip||false);let hasDiagonal=false,hasEdge=false,containsStart=false;for(const [dx,dy] of cells){const x=ax+dx,y=ay+dy;if(x<0||x>=20||y<0||y>=20||board[y*20+x]!==-1)return false;if(x===STARTS[idx][0]&&y===STARTS[idx][1])containsStart=true;for(const [ox,oy] of [[0,-1],[1,0],[0,1],[-1,0]]){const nx=x+ox,ny=y+oy;if(nx>=0&&nx<20&&ny>=0&&ny<20&&board[ny*20+nx]===idx)hasEdge=true;}for(const [ox,oy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const nx=x+ox,ny=y+oy;if(nx>=0&&nx<20&&ny>=0&&ny<20&&board[ny*20+nx]===idx)hasDiagonal=true;}}
 const hasAny=board.includes(idx);return !hasEdge&&(hasAny?hasDiagonal:containsStart);}
-div>`).join('');$('modal').hidden=false;}
-$('createBtn').addEventListener('click',createRoom);$('joinBtn').addEventListener('click',joinRoom);$('rotateBtn').addEventListener('click',()=>{if(selected!==null){orientation.rot=((orientation?.rot||0)+1)%4;updatePreview();}});$('flipBtn').addEventListener('click',()=>{if(selected!==null){orientation.flip=!orientation.flip;updatePreview();}});$('passBtn').addEventListener('click',pass);$('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(roomId);say('gameMsg','ルーム番号をコピーしました。');}catch{say('gameMsg','ルーム番号：'+roomId);}});$('leaveBtn').addEventListener('click',()=>{if(unsubscribe)unsubscribe();unsubscribe=null;roomId=null;state=null;selected=null;$('game').hidden=true;$('lobby').hidden=false;});$('modalClose').addEventListener('click',()=>$('modal').hidden=true);
-connect();
+async function placeAt(x,y){const idx=me();if(idx<0||state.status!=='playing'||state.turn!==idx||selected===null)return;const board=state.board.slice();if(!legal(board,state.used,idx,selected,x,y)){say('gameMsg','そこには置けません。角で接しているか確認してください。');return;}const cells=currentShape();try{await runTransaction(db,async tx=>{const ref=roomRef(roomId),snap=await tx.get(ref);if(!snap.exists())throw Error('ルームがありません');const s=snap.data();if(s.turn!==idx||s.players[idx]?.id!==playerId)throw Error('手番が変わりました。');if(s.used[idx].includes(selected))throw Error('そのピースは使用済みです。');if(!legal(s.board,s.used,idx,selected,x,y))throw Error('その場所には置けません。');for(const [dx,dy] of cells)s.board[(y+dy)*20+x+dx]=idx;s.used[idx].push(selected);s.passCount=0;s.lastMove={player:idx,piece:selected,anchor:[x,y]};s.turn=nextActive(s,(idx+1)%4);if([0,1,2,3].every(i=>s.used[i].length===21)||s.passCount>=4)s.status='finished';tx.update(ref,{board:s.board,used:s.used,turn:s.turn,passCount:s.passCount,lastMove:s.lastMove,status:s.status});});selected=null;orientation=null;$('pieceName').textContent='ピースを選択';$('pieceCells').textContent='手持ちのピースを選んでください';}catch(e){say('gameMsg',e.message||'配置に失敗しました。');}}
