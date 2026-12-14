@@ -1,11 +1,11 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
-import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js';
+import { initializeApp } from 'https://gstatic.com';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp } from 'https://gstatic.com';
+import { getAuth, signInAnonymously } from 'https://gstatic.com';
 
 // Firebase Console > Project settings > Your apps から設定を貼り付けてください。
 const firebaseConfig = {
   apiKey: 'AIzaSyC1nXx6Sm5rK96ajCsa8I-26vBpoGQCsbE',
-  authDomain: 'blokus-online-fb7a8.firebaseapp.com',
+  authDomain: 'https://firebaseapp.com',
   projectId: 'blokus-online-fb7a8',
   storageBucket: 'blokus-online-fb7a8.firebasestorage.app',
   messagingSenderId: '436271851804',
@@ -29,7 +29,7 @@ function roomRef(id){return doc(db,'blokusRooms',id);}
 function norm(cells){let minX=Math.min(...cells.map(c=>c[0])),minY=Math.min(...cells.map(c=>c[1]));return cells.map(([x,y])=>[x-minX,y-minY]).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);}
 function transform(cells,rot=0,flip=false){let out=cells.map(([x,y])=>[flip?-x:x,y]);for(let i=0;i<rot;i++)out=out.map(([x,y])=>[-y,x]);return norm(out);}
 function dims(cells){return [Math.max(...cells.map(c=>c[0]))+1,Math.max(...cells.map(c=>c[1]))+1];}
-function newGame(){return {players:[],board:Array(400).fill(-1),used:[[],[],[],[]],turn:0,passCount:0,status:'waiting',lastMove:null,createdAt:Date.now()};}
+function newGame(){return {players:[],board:Array(400).fill(-1),used:{0:[],1:[],2:[],3:[]},turn:0,passCount:0,status:'waiting',lastMove:null,createdAt:Date.now()};}
 function makeCode(){return String(Math.floor(100000+Math.random()*900000));}
 async function connect(){try{if(firebaseConfig.apiKey.startsWith('YOUR_')||firebaseConfig.projectId==='YOUR_PROJECT_ID')throw Error('Firebase未設定');const app=initializeApp(firebaseConfig);db=getFirestore(app);auth=getAuth(app);const credential=await signInAnonymously(auth);playerId=credential.user.uid;$('connection').textContent='接続済み';$('connection').style.color='#69d7a0';}catch(e){console.error(e);$('connection').textContent='設定が必要';say('lobbyMsg','Firebaseの設定がまだです。READMEの手順に沿って設定してください。');$('createBtn').disabled=true;$('joinBtn').disabled=true;}}
 async function createRoom(){try{const name=$('playerName').value.trim()||'プレイヤー1';say('lobbyMsg','ルームを作成しています…');for(let i=0;i<5;i++){const code=makeCode(),ref=roomRef(code),snap=await getDoc(ref);if(!snap.exists()){const s=newGame();s.players=[{id:playerId,name,joinedAt:Date.now()}];s.playerIds=[playerId];s.status='waiting';await setDoc(ref,s);enterRoom(code);return;}}say('lobbyMsg','ルームを作成できませんでした。もう一度お試しください。');}catch(e){console.error(e);say('lobbyMsg','エラー: '+(e.code||e.message));}}
@@ -49,7 +49,7 @@ function currentShape(){return selected===null?[]:transform(PIECES[selected],ori
 function updatePreview(){document.querySelectorAll('.cell.preview,.cell.invalid').forEach(c=>c.classList.remove('preview','invalid'));previewCells=[];if(selected===null||me()<0)return;const cells=currentShape(),idx=me(),last=state.lastMove;if(!last||last.player!==idx)return;const anchor=last.anchor;for(const [dx,dy] of cells){const x=anchor[0]+dx,y=anchor[1]+dy;if(x>=0&&x<20&&y>=0&&y<20){const el=$('board').children[y*20+x];if(el){el.classList.add('preview');previewCells.push([x,y]);}}}}
 function legal(board,used,idx,pieceId,ax,ay){const cells=transform(PIECES[pieceId],orientation?.rot||0,orientation?.flip||false);let hasDiagonal=false,hasEdge=false,containsStart=false;for(const [dx,dy] of cells){const x=ax+dx,y=ay+dy;if(x<0||x>=20||y<0||y>=20||board[y*20+x]!==-1)return false;if(x===STARTS[idx][0]&&y===STARTS[idx][1])containsStart=true;for(const [ox,oy] of [[0,-1],[1,0],[0,1],[-1,0]]){const nx=x+ox,ny=y+oy;if(nx>=0&&nx<20&&ny>=0&&ny<20&&board[ny*20+nx]===idx)hasEdge=true;}for(const [ox,oy] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const nx=x+ox,ny=y+oy;if(nx>=0&&nx<20&&ny>=0&&ny<20&&board[ny*20+nx]===idx)hasDiagonal=true;}}
 const hasAny=board.includes(idx);return !hasEdge&&(hasAny?hasDiagonal:containsStart);}
-async function placeAt(x,y){const idx=me();if(idx<0||state.status!=='playing'||state.turn!==idx||selected===null)return;const board=state.board.slice();if(!legal(board,state.used,idx,selected,x,y)){say('gameMsg','そこには置けません。角で接しているか確認してください。');return;}const cells=currentShape();try{await runTransaction(db,async tx=>{const ref=roomRef(roomId),snap=await tx.get(ref);if(!snap.exists())throw Error('ルームがありません');const s=snap.data();if(s.turn!==idx||s.players[idx]?.id!==playerId)throw Error('手番が変わりました。');if(s.used[idx].includes(selected))throw Error('そのピースは使用済みです。');if(!legal(s.board,s.used,idx,selected,x,y))throw Error('その場所には置けません。');for(const [dx,dy] of cells)s.board[(y+dy)*20+x+dx]=idx;s.used[idx].push(selected);s.passCount=0;s.lastMove={player:idx,piece:selected,anchor:[x,y]};s.turn=nextActive(s,(idx+1)%4);if(s.used.every((u,i)=>u.length===21)||s.passCount>=4)s.status='finished';tx.update(ref,{board:s.board,used:s.used,turn:s.turn,passCount:s.passCount,lastMove:s.lastMove,status:s.status});});selected=null;orientation=null;$('pieceName').textContent='ピースを選択';$('pieceCells').textContent='手持ちのピースを選んでください';}catch(e){say('gameMsg',e.message||'配置に失敗しました。');}}
+||'配置に失敗しました。');}}
 function nextActive(s,start){for(let k=0;k<4;k++){const i=(start+k)%4;if(s.players[i]&&s.used[i].length<21)return i;}return start;}
 async function pass(){const idx=me();if(idx<0||state.status!=='playing'||state.turn!==idx)return;try{await runTransaction(db,async tx=>{const ref=roomRef(roomId),snap=await tx.get(ref),s=snap.data();if(s.turn!==idx)throw Error('手番が変わりました。');s.passCount++;s.turn=nextActive(s,(idx+1)%4);if(s.passCount>=4)s.status='finished';tx.update(ref,{passCount:s.passCount,turn:s.turn,status:s.status});});}catch(e){say('gameMsg',e.message);}}
 function showScores(){const scores=state.used.map((u,i)=>{const left=PIECES.reduce((n,p,j)=>n+(u.includes(j)?0:p.length),0);const bonus=u.length===21?15+(u[u.length-1]===0?5:0):0;return {i,name:state.players[i]?.name||'不参加',score:u.length===21?bonus:-left,left};});scores.sort((a,b)=>b.score-a.score);$('finalScores').innerHTML=scores.map((s,n)=>`<div class="score-row"><span>${n+1}位 · <span style="color:${COLORS[s.i]}">●</span> ${escapeHtml(s.name)}</span><strong>${s.score} 点</strong></div>`).join('');$('result').hidden=false;$('result').innerHTML='<strong>最終結果</strong>'+scores.map((s,n)=>`<div class="score-row"><span>${n+1}位 · ${escapeHtml(s.name)}</span><strong>${s.score} 点</strong></div>`).join('');$('modal').hidden=false;}
